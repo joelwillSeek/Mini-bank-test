@@ -9,6 +9,7 @@ export const ACCOUNT = {
   CREATE_CUSTOMER: { cmd: 'customer.create' },
   CREATE: { cmd: 'account.create' },
   GET: { cmd: 'account.get' },
+  LIST: { cmd: 'account.list' },
   BALANCE: { cmd: 'account.balance' },
   DEPOSIT: { cmd: 'account.deposit' },
   WITHDRAW: { cmd: 'account.withdraw' },

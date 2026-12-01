@@ -15,11 +15,18 @@ async function bootstrap() {
 
   const config = new DocumentBuilder()
     .setTitle('Mini Bank')
-    .setDescription('API gateway for the mini bank microservices')
+    .setDescription(
+      'API gateway for the mini bank microservices.\n\n' +
+        '1. POST /auth/register, then POST /auth/login.\n' +
+        '2. Click Authorize and paste the accessToken. It is remembered after a reload.\n' +
+        '3. Create a customer, open an account, deposit money, then transfer.',
+    )
     .setVersion('1.0')
     .addBearerAuth()
     .build();
-  SwaggerModule.setup('docs', app, SwaggerModule.createDocument(app, config));
+  SwaggerModule.setup('docs', app, SwaggerModule.createDocument(app, config), {
+    swaggerOptions: { persistAuthorization: true },
+  });
 
   await app.listen(3000);
 }

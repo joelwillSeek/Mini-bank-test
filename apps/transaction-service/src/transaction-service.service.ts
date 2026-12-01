@@ -89,7 +89,9 @@ export class TransactionServiceService {
         {
           attempts: 3,
           backoff: { type: 'exponential', delay: 1000 },
-          removeOnComplete: true,
+          // Keep the last 100 jobs so they show up in the Bull Board dashboard.
+          removeOnComplete: { count: 100 },
+          removeOnFail: { count: 100 },
         },
       );
     } catch (err) {

@@ -63,7 +63,10 @@ services:
       AUTH_SERVICE_HOST: auth-service
       ACCOUNT_SERVICE_HOST: account-service
       TRANSACTION_SERVICE_HOST: transaction-service
-    depends_on: [account-service, transaction-service, notification-service, auth-service]
+      REDIS_HOST: redis
+      BULL_BOARD_USER: ${BULL_BOARD_USER:-admin}
+      BULL_BOARD_PASSWORD: ${BULL_BOARD_PASSWORD:-admin}
+    depends_on: [account-service, transaction-service, notification-service, auth-service, redis]
 
   account-service:
     build: { context: ., dockerfile: apps/account-service/Dockerfile }

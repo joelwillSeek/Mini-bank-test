@@ -1,40 +1,25 @@
 #!/usr/bin/env bash
-# Starts only the infrastructure (databases + Redis) in Docker,
-# creates the database tables, then runs all 5 apps locally with --watch.
-# Ctrl+C stops the apps. The infrastructure keeps running (stop it with: pnpm dev:down).
+# Local dev runner. Infrastructure (Postgres x3, Redis) runs in Docker,
+# the 5 apps run in the background on your machine with --watch.
+#
+#   scripts/dev.sh start          start infra + tables + all apps, then return
+#   scripts/dev.sh logs [app]     follow logs (all apps with a prefix, or one app as raw JSON)
+#   scripts/dev.sh status         show which apps are running
+#   scripts/dev.sh stop           stop the apps (infra keeps running)
+#   scripts/dev.sh stop --infra   stop the apps and the Docker infrastructure
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# Load local settings (e.g. BULL_BOARD_PASSWORD) from .env if it exists.
+if [ -f .env ]; then set -a; . ./.env; set +a; fi
+
 export LOG_LEVEL="${LOG_LEVEL:-debug}"
-mkdir -p logs
-
-# Docker needs root on this machine. Ask for the sudo password once up front;
-# sudo then remembers it for the following docker calls. Only docker uses sudo,
-# so pnpm and prisma do not create root-owned files in the project.
-sudo -v
 DOCKER="sudo docker"
-
-echo "==> Starting infrastructure (Postgres x3, Redis)..."
-$DOCKER compose up -d --wait account-db transaction-db auth-db redis
-
-echo "==> Creating database tables..."
-DATABASE_URL="postgresql://postgres:postgres@localhost:5433/account_db" \
-  pnpm exec prisma db push --config prisma.config.ts
-DATABASE_URL="postgresql://postgres:postgres@localhost:5434/transaction_db" \
-  pnpm exec prisma db push --config prisma.transaction.config.ts
-DATABASE_URL="postgresql://postgres:postgres@localhost:5435/auth_db" \
-  pnpm exec prisma db push --config prisma.auth.config.ts
-
-pids=()
-cleanup() {
-  echo; echo "==> Stopping apps..."
-  for pid in "${pids[@]}"; do kill "$pid" 2>/dev/null || true; done
-  wait 2>/dev/null || true
-}
-trap cleanup INT TERM EXIT
+RUN_DIR=".dev"
+mkdir -p logs "$RUN_DIR"
 
 # name:database_url (empty = no database)
-apps=(
+APPS=(
   "account-service:postgresql://postgres:postgres@localhost:5433/account_db"
   "transaction-service:postgresql://postgres:postgres@localhost:5434/transaction_db"
   "auth-service:postgresql://postgres:postgres@localhost:5435/auth_db"
@@ -42,18 +27,89 @@ apps=(
   "api-gateway:"
 )
 
-echo "==> Starting apps (raw pino logs are also saved in logs/<app>.log)..."
-for entry in "${apps[@]}"; do
-  name="${entry%%:*}"
-  url="${entry#*:}"
-  (
-    [ -n "$url" ] && export DATABASE_URL="$url"
-    pnpm exec nest start "$name" --watch 2>&1 \
-      | tee "logs/$name.log" \
-      | sed -u "s/^/[$name] /"
-  ) &
-  pids+=($!)
-done
+is_running() {
+  local pidfile="$RUN_DIR/$1.pid"
+  [ -f "$pidfile" ] && kill -0 "$(cat "$pidfile")" 2>/dev/null
+}
 
-echo "==> Gateway: http://localhost:3000  Swagger: http://localhost:3000/docs"
-wait
+start() {
+  # Docker needs root here. Ask for the sudo password once; later calls reuse it.
+  # Only docker uses sudo, so pnpm/prisma do not create root-owned project files.
+  sudo -v
+
+  echo "==> Starting infrastructure (Postgres x3, Redis)..."
+  $DOCKER compose up -d --wait account-db transaction-db auth-db redis
+
+  echo "==> Creating database tables..."
+  DATABASE_URL="postgresql://postgres:postgres@localhost:5433/account_db" \
+    pnpm exec prisma db push --config prisma.config.ts
+  DATABASE_URL="postgresql://postgres:postgres@localhost:5434/transaction_db" \
+    pnpm exec prisma db push --config prisma.transaction.config.ts
+  DATABASE_URL="postgresql://postgres:postgres@localhost:5435/auth_db" \
+    pnpm exec prisma db push --config prisma.auth.config.ts
+
+  echo "==> Starting apps in the background..."
+  for entry in "${APPS[@]}"; do
+    name="${entry%%:*}"
+    url="${entry#*:}"
+    if is_running "$name"; then
+      echo "    $name already running"
+      continue
+    fi
+    # setsid: own process group, so it survives this terminal and can be stopped as a group.
+    DATABASE_URL="$url" setsid nohup pnpm exec nest start "$name" --watch \
+      > "logs/$name.log" 2>&1 < /dev/null &
+    echo $! > "$RUN_DIR/$name.pid"
+    echo "    $name started (pid $!)"
+  done
+
+  echo
+  echo "Gateway: http://localhost:3000   Swagger: http://localhost:3000/docs"
+  echo "Follow logs:  pnpm dev:logs            (all apps)"
+  echo "              pnpm dev:logs account-service   (one app, raw JSON)"
+  echo "Stop apps:    pnpm dev:stop"
+}
+
+stop() {
+  for entry in "${APPS[@]}"; do
+    name="${entry%%:*}"
+    if is_running "$name"; then
+      kill -- "-$(cat "$RUN_DIR/$name.pid")" 2>/dev/null || true
+      echo "stopped $name"
+    fi
+    rm -f "$RUN_DIR/$name.pid"
+  done
+  if [ "${1:-}" = "--infra" ]; then
+    sudo -v
+    $DOCKER compose stop account-db transaction-db auth-db redis
+  fi
+}
+
+status() {
+  for entry in "${APPS[@]}"; do
+    name="${entry%%:*}"
+    if is_running "$name"; then echo "running  $name (pid $(cat "$RUN_DIR/$name.pid"))"
+    else echo "stopped  $name"; fi
+  done
+}
+
+logs() {
+  if [ -n "${1:-}" ]; then
+    exec tail -n 50 -F "logs/$1.log"
+  fi
+  trap 'kill 0' INT TERM
+  for entry in "${APPS[@]}"; do
+    name="${entry%%:*}"
+    touch "logs/$name.log"
+    tail -n 20 -F "logs/$name.log" | sed -u "s/^/[$name] /" &
+  done
+  wait
+}
+
+case "${1:-start}" in
+  start) start ;;
+  stop) stop "${2:-}" ;;
+  status) status ;;
+  logs) logs "${2:-}" ;;
+  *) echo "usage: $0 {start|stop [--infra]|status|logs [app]}"; exit 1 ;;
+esac

@@ -21,6 +21,13 @@ export class AccountServiceService {
     });
   }
 
+  listAccounts() {
+    return this.prisma.account.findMany({
+      orderBy: { createdAt: 'desc' },
+      include: { customer: { select: { id: true, name: true, email: true } } },
+    });
+  }
+
   async getAccount(accountNumber: string) {
     const account = await this.prisma.account.findUnique({
       where: { accountNumber },

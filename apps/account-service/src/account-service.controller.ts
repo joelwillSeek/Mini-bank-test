@@ -25,6 +25,11 @@ export class AccountServiceController {
     return this.accounts.createAccount(data);
   }
 
+  @MessagePattern(ACCOUNT.LIST)
+  listAccounts() {
+    return this.accounts.listAccounts();
+  }
+
   @MessagePattern(ACCOUNT.GET)
   getAccount(@Payload() data: AccountNumberDto) {
     return this.accounts.getAccount(data.accountNumber);
