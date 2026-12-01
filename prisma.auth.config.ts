@@ -1,0 +1,11 @@
+import { defineConfig } from 'prisma/config';
+
+export default defineConfig({
+  schema: 'apps/auth-service/prisma/schema.prisma',
+  migrations: { path: 'apps/auth-service/prisma/migrations' },
+  datasource: {
+    url:
+      process.env.DATABASE_URL ??
+      'postgresql://postgres:postgres@localhost:5435/auth_db',
+  },
+});

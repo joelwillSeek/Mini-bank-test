@@ -5,7 +5,7 @@ RUN corepack enable
 COPY package.json pnpm-lock.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY . .
-RUN pnpm nest build auth-service
+RUN pnpm prisma generate --config prisma.auth.config.ts && pnpm nest build auth-service
 
 FROM node:24-alpine
 WORKDIR /app

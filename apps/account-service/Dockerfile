@@ -5,7 +5,7 @@ RUN corepack enable
 COPY package.json pnpm-lock.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY . .
-RUN pnpm nest build account-service
+RUN pnpm prisma generate && pnpm nest build account-service
 
 FROM node:24-alpine
 WORKDIR /app

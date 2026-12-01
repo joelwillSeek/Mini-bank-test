@@ -5,7 +5,7 @@ RUN corepack enable
 COPY package.json pnpm-lock.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY . .
-RUN pnpm nest build transaction-service
+RUN pnpm prisma generate --config prisma.transaction.config.ts && pnpm nest build transaction-service
 
 FROM node:24-alpine
 WORKDIR /app

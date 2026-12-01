@@ -1,21 +1,106 @@
+name: minibank
+
 services:
+  account-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: account_db
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d account_db"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    ports: ["5433:5432"]
+    volumes:
+      - account-data:/var/lib/postgresql/data
+
+  transaction-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: transaction_db
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d transaction_db"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    ports: ["5434:5432"]
+    volumes:
+      - transaction-data:/var/lib/postgresql/data
+
+  auth-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: auth_db
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d auth_db"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    ports: ["5435:5432"]
+    volumes:
+      - auth-data:/var/lib/postgresql/data
+
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    ports: ["6379:6379"]
+
   api-gateway:
     build: { context: ., dockerfile: apps/api-gateway/Dockerfile }
     ports: ["3000:3000"]
+    environment:
+      LOG_LEVEL: debug
+      AUTH_SERVICE_HOST: auth-service
+      ACCOUNT_SERVICE_HOST: account-service
+      TRANSACTION_SERVICE_HOST: transaction-service
     depends_on: [account-service, transaction-service, notification-service, auth-service]
 
   account-service:
     build: { context: ., dockerfile: apps/account-service/Dockerfile }
     ports: ["3001:3001"]
+    environment:
+      LOG_LEVEL: debug
+      DATABASE_URL: postgresql://postgres:postgres@account-db:5432/account_db
+    depends_on: [account-db]
 
   transaction-service:
     build: { context: ., dockerfile: apps/transaction-service/Dockerfile }
     ports: ["3002:3002"]
+    environment:
+      LOG_LEVEL: debug
+      DATABASE_URL: postgresql://postgres:postgres@transaction-db:5432/transaction_db
+      ACCOUNT_SERVICE_HOST: account-service
+      REDIS_HOST: redis
+    depends_on: [transaction-db, redis, account-service]
 
   notification-service:
     build: { context: ., dockerfile: apps/notification-service/Dockerfile }
     ports: ["3003:3003"]
+    environment:
+      LOG_LEVEL: debug
+      REDIS_HOST: redis
+    depends_on: [redis]
 
   auth-service:
     build: { context: ., dockerfile: apps/auth-service/Dockerfile }
     ports: ["3004:3004"]
+    environment:
+      LOG_LEVEL: debug
+      DATABASE_URL: postgresql://postgres:postgres@auth-db:5432/auth_db
+      JWT_SECRET: dev-only-secret-change-me
+    depends_on: [auth-db]
+
+volumes:
+  account-data:
+  transaction-data:
+  auth-data:

@@ -21,9 +21,22 @@
     "types": [
       "vitest/globals",
       "node"
-    ]
+    ],
+    "paths": {
+      "@app/contracts": [
+        "./libs/contracts/src/index.ts"
+      ],
+      "@app/contracts/*": [
+        "./libs/contracts/src/*"
+      ]
+    }
   },
   "files": [],
+  "include": [
+    "prisma.config.ts",
+    "prisma.auth.config.ts",
+    "prisma.transaction.config.ts"
+  ],
   "references": [
     {
       "path": "./apps/api-gateway/tsconfig.app.json"
