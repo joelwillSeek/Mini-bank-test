@@ -1,0 +1,21 @@
+services:
+  api-gateway:
+    build: { context: ., dockerfile: apps/api-gateway/Dockerfile }
+    ports: ["3000:3000"]
+    depends_on: [account-service, transaction-service, notification-service, auth-service]
+
+  account-service:
+    build: { context: ., dockerfile: apps/account-service/Dockerfile }
+    ports: ["3001:3001"]
+
+  transaction-service:
+    build: { context: ., dockerfile: apps/transaction-service/Dockerfile }
+    ports: ["3002:3002"]
+
+  notification-service:
+    build: { context: ., dockerfile: apps/notification-service/Dockerfile }
+    ports: ["3003:3003"]
+
+  auth-service:
+    build: { context: ., dockerfile: apps/auth-service/Dockerfile }
+    ports: ["3004:3004"]
